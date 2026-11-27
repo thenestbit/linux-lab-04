@@ -1,0 +1,3 @@
+sid-1 ALL=(ALL:ALL) ALL
+u5 ALL=(root) /usr/bin/passwd u6, /usr/bin/passwd u7, /usr/bin/passwd u8, /usr/bin/passwd u9
+ALL ALL=(root) NOPASSWD: sudoedit /DATA/sec2/notes.txt

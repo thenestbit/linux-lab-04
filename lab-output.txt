@@ -1,0 +1,178 @@
+=== NETWORK ===
+VM1
+State  Recv-Q Send-Q Local Address:Port Peer Address:PortProcess
+LISTEN 0      128          0.0.0.0:22        0.0.0.0:*    users:(("sshd",pid=31,fd=6))
+LISTEN 0      128             [::]:22           [::]:*    users:(("sshd",pid=31,fd=7))
+maxauthtries 2
+permitrootlogin yes
+usedns no
+lo               UNKNOWN        127.0.0.1/8 ::1/128
+tunl0@NONE       DOWN
+gre0@NONE        DOWN
+gretap0@NONE     DOWN
+erspan0@NONE     DOWN
+ip_vti0@NONE     DOWN
+ip6_vti0@NONE    DOWN
+sit0@NONE        DOWN
+ip6tnl0@NONE     DOWN
+ip6gre0@NONE     DOWN
+eth0@if60        UP             172.22.0.2/16
+VM2
+State  Recv-Q Send-Q Local Address:Port Peer Address:PortProcess
+LISTEN 0      128          0.0.0.0:22        0.0.0.0:*    users:(("sshd",pid=30,fd=6))
+LISTEN 0      128             [::]:22           [::]:*    users:(("sshd",pid=30,fd=7))
+maxauthtries 2
+permitrootlogin yes
+usedns no
+lo               UNKNOWN        127.0.0.1/8 ::1/128
+tunl0@NONE       DOWN
+gre0@NONE        DOWN
+gretap0@NONE     DOWN
+erspan0@NONE     DOWN
+ip_vti0@NONE     DOWN
+ip6_vti0@NONE    DOWN
+sit0@NONE        DOWN
+ip6tnl0@NONE     DOWN
+ip6gre0@NONE     DOWN
+eth0@if61        UP             172.22.0.3/16
+PING vm2 (172.22.0.3) 56(84) bytes of data.
+64 bytes from linux-lab04-ahbznn-vm2.linux-lab04-ahbznn-net (172.22.0.3): icmp_seq=1 ttl=64 time=0.095 ms
+
+--- vm2 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.095/0.095/0.095/0.000 ms
+PING vm1 (172.22.0.2) 56(84) bytes of data.
+64 bytes from linux-lab04-ahbznn-vm1.linux-lab04-ahbznn-net (172.22.0.2): icmp_seq=1 ttl=64 time=0.045 ms
+
+--- vm1 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.045/0.045/0.045/0.000 ms
+=== HOST SSH ===
+$ ssh -p 2221 root@127.0.0.1 hostname
+VM1
+$ ssh -p 2221 sid-1@127.0.0.1 id
+uid=1000(sid-1) gid=1000(sid-1) groups=1000(sid-1)
+$ ss -tn "( sport = :22 )"
+State Recv-Q Send-Q Local Address:Port Peer Address:Port
+ESTAB 0      0         172.22.0.2:22     172.22.0.1:63106
+ESTAB 0      0         172.22.0.2:22     172.22.0.1:63090
+$ who
+$ ps -eo user,tty,comm | grep pts/
+root     pts/0    bash
+root     pts/0    sleep
+sid-1    pts/1    bash
+sid-1    pts/1    sleep
+=== SCP ===
+$ scp -P 2221 local.txt sid-1@127.0.0.1:~/from-host.txt
+$ scp -P 2221 sid-1@127.0.0.1:~/from-host.txt back.txt
+$ cmp local.txt back.txt
+Файлы совпадают.
+=== HOP ===
+$ ssh -p 2221 root@127.0.0.1 ssh sid-2@vm2
+VM2
+sid-2
+State Recv-Q Send-Q Local Address:Port Peer Address:Port
+ESTAB 0      0         172.22.0.3:22     172.22.0.2:52162
+=== PERMISSIONS ===
+$ ./create-users.sh 5 5
+Создан пользователь u5
+Создан пользователь u6
+Создан пользователь u7
+Создан пользователь u8
+Создан пользователь u9
+$ runuser -u u6 -- cat /DATA/u5.txt
+shared by u5
+$ runuser -u u6 -- touch /DATA/u6.txt
+touch: cannot touch '/DATA/u6.txt': Permission denied
+$ runuser -u u5 -- rm /DATA/sec1/u6.txt
+rm: cannot remove '/DATA/sec1/u6.txt': Operation not permitted
+$ runuser -u u6 -- cat /DATA/sec2/notes.txt
+initial
+owner
+$ runuser -u u6 -- touch /DATA/sec2/new.txt
+touch: cannot touch '/DATA/sec2/new.txt': Permission denied
+$ runuser -u nobody -- ls /DATA/sec2
+ls: cannot open directory '/DATA/sec2': Permission denied
+$ ls -ld /DATA /DATA/sec{1,2,3}; ls -l /DATA/sec{1,2,3}
+drwxrwsr-x 5 root  datawriters 4096 Nov 27 16:51 /DATA
+drwxrwsrwt 2 root  datawriters 4096 Nov 27 16:51 /DATA/sec1
+drwxr-s--- 2 sid-1 secreaders  4096 Nov 27 16:51 /DATA/sec2
+drwxr-sr-x 2 root  datawriters 4096 Nov 27 16:51 /DATA/sec3
+/DATA/sec1:
+total 0
+-rw-r--r-- 1 u6 datawriters 0 Nov 27 16:51 u6.txt
+
+/DATA/sec2:
+total 4
+-rw-r----- 1 sid-1 secreaders 14 Nov 27 16:51 notes.txt
+
+/DATA/sec3:
+total 328
+-rwxr-xr-x 1 root datawriters 332608 Nov 27 16:51 nano
+/etc/sudoers.d/90-lab: parsed OK
+$ sudo -l -U sid-1
+Matching Defaults entries for sid-1 on VM1:
+    env_reset, mail_badpass, secure_path=/usr/local/sbin\:/usr/local/bin\:/usr/sbin\:/usr/bin\:/sbin\:/bin, use_pty
+
+User sid-1 may run the following commands on VM1:
+    (ALL : ALL) ALL
+    (root) NOPASSWD: sudoedit /DATA/sec2/notes.txt
+$ sudo -l -U u5
+Matching Defaults entries for u5 on VM1:
+    env_reset, mail_badpass, secure_path=/usr/local/sbin\:/usr/local/bin\:/usr/sbin\:/usr/bin\:/sbin\:/bin, use_pty
+
+User u5 may run the following commands on VM1:
+    (root) /usr/bin/passwd u6, /usr/bin/passwd u7, /usr/bin/passwd u8, /usr/bin/passwd u9
+    (root) NOPASSWD: sudoedit /DATA/sec2/notes.txt
+$ sudo -S passwd u6 (как u5)
+New password: Retype new password: passwd: password updated successfully
+$ sudo -S passwd root (как u5)
+Sorry, user u5 is not allowed to execute '/usr/bin/passwd root' as root on VM1.
+$ sudo -S passwd sid-1 (как u5)
+Sorry, user u5 is not allowed to execute '/usr/bin/passwd sid-1' as root on VM1.
+$ sudo -S id (как u5)
+Sorry, user u5 is not allowed to execute '/usr/bin/id' as root on VM1.
+$ sudo -S id (как sid-1)
+uid=0(root) gid=0(root) groups=0(root)
+$ runuser -u nobody -- env SUDO_EDITOR=/DATA/sec3/nano sudoedit /DATA/sec2/notes.txt
+edited with nano
+=== SSH KEYS ===
+$ ssh -p 2221 sid-1@127.0.0.1 "umask 077; cat >> ~/.ssh/authorized_keys" < key.pub
+PermitRootLogin no
+MaxAuthTries 2
+UseDNS no
+PubkeyAuthentication yes
+AuthorizedKeysFile .ssh/authorized_keys
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+$ ssh -i key -p 2221 sid-1@127.0.0.1 id
+uid=1000(sid-1) gid=1000(sid-1) groups=1000(sid-1)
+$ ssh -p 2221 root@127.0.0.1 id
+root@127.0.0.1: Permission denied (publickey).
+$ scp -i key -P 2221 sid-1@127.0.0.1:~/create-users.sh retrieved.sh
+=== VM2 USERS ===
+$ id sid-2
+uid=1000(sid-2) gid=1000(sid-2) groups=1000(sid-2)
+$ last --since 2026-11-01
+sid-2    pts/0        172.22.0.2       Fri Nov 27 16:51 - 16:51  (00:00)
+sid-2    ssh          172.22.0.2       Fri Nov 27 16:51 - 16:51  (00:00)
+sid-2    ssh          172.22.0.2       Fri Nov 27 16:51 - 16:51  (00:00)
+
+wtmpdb begins Fri Nov 27 16:51:00 2026
+=== TUNNEL ===
+enabled
+Syntax OK
+State  Recv-Q Send-Q Local Address:Port Peer Address:PortProcess
+LISTEN 0      4096         0.0.0.0:80        0.0.0.0:*    users:(("lighttpd",pid=108,fd=3))
+$ ssh -fN -L 127.0.0.80:8888:vm2:80 -p 2221 sid-1@127.0.0.1
+bind [127.0.0.80]:8888: Can't assign requested address
+channel_setup_fwd_listener_tcpip: cannot listen to port: 8888
+Could not request local forwarding.
+$ ssh -fN -L 127.0.0.1:8888:vm2:80 -p 2221 sid-1@127.0.0.1
+$ curl --noproxy '*' http://127.0.0.1:8888/
+VM2 lighttpd
+Exit request sent.
+$ ssh -fN -L 127.0.0.80:8888:vm2:80 sid-1@vm1   # клиент Debian
+$ curl --noproxy * http://127.0.0.80:8888/
+VM2 lighttpd
+=== LAB4 DONE ===
